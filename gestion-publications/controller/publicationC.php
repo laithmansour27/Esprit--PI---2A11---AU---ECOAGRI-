@@ -18,7 +18,7 @@ class PublicationC
         ];
         $order = $orders[$tri] ?? 'id_publication DESC';
 
-        // filtres fixes (pas de valeur utilisateur dans le SQL)
+        
         $cond = '';
         if ($filtre === 'conseil') {
             $cond = " AND type = 'conseil'";
@@ -58,18 +58,22 @@ class PublicationC
     {
         $db = config::getConnexion();
         try {
-            $req = $db->prepare('INSERT INTO publication (type, titre, contenu, niveau, region, date_publication, etat, id_user)
-                                 VALUES (:type, :titre, :contenu, :niveau, :region, :date, :etat, :id_user)');
-            $req->execute([
-                'type'    => $p->getType(),
-                'titre'   => $p->getTitre(),
-                'contenu' => $p->getContenu(),
-                'niveau'  => $p->getNiveau(),
-                'region'  => $p->getRegion(),
-                'date'    => $p->getDatePublication(),
-                'etat'    => $p->getEtat(),
-                'id_user' => $p->getIdUser(),
-            ]);
+      $req = $db->prepare('INSERT INTO publication (type, titre, contenu, niveau, region, date_publication, etat, id_user, auteur, statut, motif_moderation)
+                     VALUES (:type, :titre, :contenu, :niveau, :region, :date, :etat, :id_user, :auteur, :statut, :motif)');
+$req->execute([
+    
+    'type'    => $p->getType(),
+    'titre'   => $p->getTitre(),
+    'contenu' => $p->getContenu(),
+    'niveau'  => $p->getNiveau(),
+    'region'  => $p->getRegion(),
+    'date'    => $p->getDatePublication(),
+    'etat'    => $p->getEtat(),
+    'id_user' => $p->getIdUser(),
+    'auteur'  => $p->getAuteur(),
+    'statut'  => $p->getStatut(),
+    'motif'   => $p->getMotif(),
+]);
         } catch (Exception $e) {
             die('Error: ' . $e->getMessage());
         }
@@ -124,5 +128,45 @@ class PublicationC
         } catch (Exception $e) {
             die('Error: ' . $e->getMessage());
         }
+    }
+        // ----- Modération -----
+    public function listeEnAttente()
+    {
+        $db = config::getConnexion();
+        return $db->query("SELECT * FROM publication WHERE statut = 'en_attente' ORDER BY id_publication DESC")->fetchAll();
+    }
+
+    public function compterEnAttente(): int
+    {
+        $db = config::getConnexion();
+        return (int) $db->query("SELECT COUNT(*) FROM publication WHERE statut = 'en_attente'")->fetchColumn();
+    }
+
+    public function changerStatut($id, $statut)
+    {
+        if (!in_array($statut, ['approuve', 'refuse'], true)) {
+            return;
+        }
+        $db = config::getConnexion();
+        $req = $db->prepare('UPDATE publication SET statut = :s WHERE id_publication = :id');
+        $req->execute(['s' => $statut, 'id' => $id]);
+    }
+        // Modification par le propriétaire (le statut est recalculé par la modération)
+    public function modifierPublic($id, $type, $titre, $contenu, $region, $statut, $motif)
+    {
+        $db = config::getConnexion();
+        $req = $db->prepare('UPDATE publication
+                             SET type = :type, titre = :titre, contenu = :contenu, region = :region,
+                                 statut = :statut, motif_moderation = :motif
+                             WHERE id_publication = :id');
+        $req->execute([
+            'type'    => $type,
+            'titre'   => $titre,
+            'contenu' => $contenu,
+            'region'  => $region,
+            'statut'  => $statut,
+            'motif'   => $motif,
+            'id'      => $id,
+        ]);
     }
 }
